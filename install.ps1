@@ -42,6 +42,13 @@ End If
 sh.Run """" & here & "\python\pythonw.exe"" """ & here & "\app\windows\rpavsim.pyw""", 0, False
 '@
 Set-Content (Join-Path $root 'Start RPAVSIM.vbs') $vbs -Encoding ASCII
+# Desktop icon: always (re)made, so an old icon from an earlier copy never points to the wrong place
+$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\RPAVSIM.lnk')
+$lnk.TargetPath = Join-Path $py 'pythonw.exe'
+$lnk.Arguments = '"' + (Join-Path $root 'app\windows\rpavsim.pyw') + '"'
+$lnk.WorkingDirectory = $root
+$lnk.IconLocation = Join-Path $root 'app\windows\rpavsim.ico'
+$lnk.Save()
 Get-ChildItem $root -Recurse | Unblock-File
 Start-Process 'wscript.exe' ('"' + (Join-Path $root 'Start RPAVSIM.vbs') + '"')
 Write-Host 'Done. RPAVSIM is opening; next time use the RPAVSIM icon on the Desktop. It updates itself from GitHub.' -ForegroundColor Green
