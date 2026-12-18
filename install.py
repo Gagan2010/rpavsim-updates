@@ -137,6 +137,7 @@ def verify(sig, msg, pub=PUBLIC):
 import json
 import os
 import sys
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -153,6 +154,7 @@ def web(url, accept=None):
         except OSError:
             if tries == 3:
                 raise
+            time.sleep((5, 20, 60)[tries])   # GitHub can take a minute to show files just published
 
 
 def get(name):
