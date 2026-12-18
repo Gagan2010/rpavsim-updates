@@ -193,11 +193,11 @@ def main():
                 f.write(body)
             os.replace(dest + '.new', dest)
         done[0] += 1
-        print('\r  %d / %d files' % (done[0], len(files)), end='', flush=True)
+        if done[0] % 20 == 0 or done[0] == len(files):   # whole lines: PowerShell shows them as they come
+            print('  %d / %d files' % (done[0], len(files)), flush=True)
 
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(one, files.items()))
-    print()
     data = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'RPAVSIM')
     os.makedirs(data, exist_ok=True)
     with open(os.path.join(data, 'update-state.json'), 'w') as f:
