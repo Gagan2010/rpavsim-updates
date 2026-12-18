@@ -138,6 +138,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -145,12 +146,54 @@ RAW = 'https://raw.githubusercontent.com/Gagan2010/rpavsim-updates/main/'
 LATEST = 'https://api.github.com/repos/Gagan2010/rpavsim-updates/contents/latest.json'
 
 
+# Some Windows PCs (office networks, antivirus that checks secure traffic, certificates Windows fetches only
+# when asked) make Python's certificate check fail while PowerShell works. Then PowerShell does the download.
+_use_ps = [False]
+
+
+def _ps_get(url, accept, timeout):
+    import subprocess
+    import tempfile
+    fd, out = tempfile.mkstemp()
+    os.close(fd)
+    env = {**os.environ, 'RPV_URL': url, 'RPV_OUT': out, 'RPV_ACCEPT': accept or ''}
+    cmd = ("$ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; "
+           "$h=@{'User-Agent'='rpavsim'}; if($env:RPV_ACCEPT){$h['Accept']=$env:RPV_ACCEPT}; "
+           "Invoke-WebRequest -UseBasicParsing -Uri $env:RPV_URL -OutFile $env:RPV_OUT -Headers $h")
+    try:
+        r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', cmd], env=env, capture_output=True,
+                           timeout=timeout + 30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if r.returncode:
+            raise OSError('download failed: ' + r.stderr.decode('utf-8', 'replace').strip()[-200:])
+        with open(out, 'rb') as f:
+            return f.read()
+    finally:
+        os.remove(out)
+
+
+def _fetch(url, accept=None, timeout=120, agent='rpavsim'):
+    """urllib first; if the certificate check fails (and only on Windows), PowerShell from then on."""
+    import ssl
+    if not _use_ps[0]:
+        req = urllib.request.Request(url, headers={'User-Agent': agent, **({'Accept': accept} if accept else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.URLError as e:
+            if not (isinstance(getattr(e, 'reason', None), ssl.SSLError) and sys.platform == 'win32'):
+                raise
+            _use_ps[0] = True
+        except ssl.SSLError:
+            if sys.platform != 'win32':
+                raise
+            _use_ps[0] = True
+    return _ps_get(url, accept, timeout)
+
+
 def web(url, accept=None):
-    req = urllib.request.Request(url, headers={'User-Agent': 'rpavsim-installer', **({'Accept': accept} if accept else {})})
     for tries in range(4):
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                return r.read()
+            return _fetch(url, accept, 120, 'rpavsim-installer')
         except OSError:
             if tries == 3:
                 raise
